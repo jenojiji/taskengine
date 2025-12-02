@@ -64,6 +64,5 @@ public class TaskBlockingQueue<T> {
 
     public boolean isEmpty() {
         return size() == 0;
-
     }
 }

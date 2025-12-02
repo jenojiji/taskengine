@@ -1,6 +1,7 @@
 package org.jeno.core;
 
 import org.jeno.metrics.TaskEngineStats;
+import org.jeno.queue.SimpleTaskBlockingQueue;
 import org.jeno.queue.TaskBlockingQueue;
 
 import java.util.concurrent.atomic.AtomicInteger;
@@ -8,7 +9,7 @@ import java.util.concurrent.atomic.AtomicLong;
 
 public class TaskEngine {
 
-    private final TaskBlockingQueue<Task> queue;
+    private final SimpleTaskBlockingQueue<Task> queue;
     private final Thread[] workers;
     public volatile boolean isShutdown = false;
 
@@ -21,7 +22,7 @@ public class TaskEngine {
 
 
     public TaskEngine(int workerCount, int queueCapacity) {
-        this.queue = new TaskBlockingQueue<>(queueCapacity);
+        this.queue = new SimpleTaskBlockingQueue<>(queueCapacity);
         this.workers = new Thread[workerCount];
 
         for (int i = 0; i < workerCount; i++) {
