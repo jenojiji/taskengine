@@ -12,6 +12,8 @@ public class TaskEngine {
     private final SimpleTaskBlockingQueue<Task> queue;
     private final Thread[] workers;
     public volatile boolean isShutdown = false;
+    private final RejectionPolicy rejectionPolicy;
+    private final long offerTimeoutMillis;
 
     //Metrics
     private final AtomicLong totalSubmitted = new AtomicLong(0);
@@ -21,9 +23,11 @@ public class TaskEngine {
     private final AtomicInteger activeWorkers = new AtomicInteger(0);
 
 
-    public TaskEngine(int workerCount, int queueCapacity) {
+    public TaskEngine(int workerCount, int queueCapacity, RejectionPolicy rejectionPolicy, long offerTimeoutMillis) {
         this.queue = new SimpleTaskBlockingQueue<>(queueCapacity);
         this.workers = new Thread[workerCount];
+        this.rejectionPolicy = rejectionPolicy;
+        this.offerTimeoutMillis = offerTimeoutMillis;
 
         for (int i = 0; i < workerCount; i++) {
             int id = i;
@@ -78,12 +82,66 @@ public class TaskEngine {
         }
 
         totalSubmitted.incrementAndGet();
-        try {
-            queue.put(task);
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-            throw new RuntimeException("Interrupted while submitting task", e);
+
+        switch (rejectionPolicy) {
+            case BLOCK:
+                try {
+                    queue.put(task);
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    throw new RuntimeException("Interrupted while submitting task", e);
+                }
+                break;
+
+            case REJECT:
+                if (queue.size() == queue.capacity()) {
+                    totalFailed.incrementAndGet();
+                    throw new RuntimeException("Rejected due to capacity exceeded");
+                }
+                // space available -> put
+                try {
+                    queue.put(task);
+                } catch (InterruptedException ignored) {
+                }
+                break;
+
+            case CALLER_RUNS:
+                if (queue.size() == queue.capacity()) {
+                    //no worker available -> caller executes task itself
+                    try {
+                        activeWorkers.incrementAndGet();
+                        long start = System.nanoTime();
+                        task.execute();
+                        totalCompleted.incrementAndGet();
+                        long elapsed = System.nanoTime() - start;
+                        totalExecutionTimeNanos.addAndGet(elapsed);
+                    } catch (Exception e) {
+                        totalFailed.incrementAndGet();
+                    } finally {
+                        activeWorkers.decrementAndGet();
+                    }
+                } else {
+                    try {
+                        queue.put(task);
+                    } catch (InterruptedException ignored) {
+                    }
+                }
+                break;
+
+            case TIMED_WAIT:
+                try {
+                    boolean inserted = queue.offer(task, offerTimeoutMillis);
+                    if (!inserted) {
+                        totalFailed.incrementAndGet();
+                        throw new RuntimeException("Timeout while waiting for task to complete");
+                    }
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    throw new RuntimeException("Interrupted while submitting task");
+                }
+                break;
         }
+
 
     }
 

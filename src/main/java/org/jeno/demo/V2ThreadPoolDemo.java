@@ -1,11 +1,12 @@
 package org.jeno.demo;
 
+import org.jeno.core.RejectionPolicy;
 import org.jeno.core.Task;
 import org.jeno.core.TaskEngine;
 
 public class V2ThreadPoolDemo {
     public static void main(String[] args) {
-        TaskEngine engine = new TaskEngine(3, 10);
+        TaskEngine engine = new TaskEngine(3, 10, RejectionPolicy.BLOCK,1000);
         for (int i = 1; i <= 10; i++) {
             int id = i;
             Task t = () -> {

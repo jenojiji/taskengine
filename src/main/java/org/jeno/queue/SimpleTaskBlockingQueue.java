@@ -38,11 +38,32 @@ public class SimpleTaskBlockingQueue<T> {
         return item;
     }
 
+    public synchronized boolean offer(T element, long timeoutMillis) throws InterruptedException {
+        long end = System.currentTimeMillis() + timeoutMillis;
+        while (count == items.length) {
+            long remaining = end - System.currentTimeMillis();
+            if (remaining <= 0) {
+                return false;
+            }
+            wait(remaining);
+        }
+
+        items[tail] = element;
+        tail = (tail + 1) % items.length;
+        count++;
+        notify();
+        return true;
+    }
+
     public synchronized int size() {
         return count;
     }
 
     public synchronized boolean isEmpty() {
         return count == 0;
+    }
+
+    public int capacity() {
+        return items.length;
     }
 }
